@@ -1,4 +1,5 @@
 import {auditView} from './audit.mjs';
+import {hwidView} from './hwid.mjs';
 const btn=(text,callback_data)=>({text,callback_data});
 const home=[btn('🔙 返回主菜单','home')];
 const prompt={new:'新增套餐：回复 名称 | 价格（元） | 天数 | 库存。例如：月卡 | 1.00 | 30 | 1',stock:'修改库存：回复 套餐名称 | 新剩余数量。-1 表示不限量。'};
@@ -7,7 +8,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  const view=(title,rows)=>cb?reply({method:'editMessageText',chat_id:user,message_id:m.message_id,text:title,reply_markup:{inline_keyboard:rows}}):send(user,title,rows);
  const back=[[btn('返回套餐管理','adm:list:0')]];
  if((!cb&&m.text==='/start')||data==='home'){
-   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('🧾 订单审计','adm:a:all:0')],[btn('预览商店','shop')]]);}
+   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('🧾 订单审计','adm:a:all:0')],[btn('HWID 统计','adm:hwid')],[btn('预览商店','shop')]]);}
    return view('欢迎使用自助服务！',[[btn('🛒 购买新订阅','shop')],[btn('📄 我的订单','orders')]]);
  }
  if(data==='orders'){
@@ -18,6 +19,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  if(data?.startsWith('adm:')){
    if(!admin)return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'仅管理员可用。',show_alert:true});
    if(data.startsWith('adm:a:'))return auditView(db,data,view);
+   if(data==='adm:hwid'||data==='adm:hwid:top')return hwidView(env,data==='adm:hwid:top',view);
    if(/^adm:list:\d{1,6}$/.test(data)){
      const page=Number(data.split(':')[2]);const {results}=await db.prepare('SELECT * FROM plans ORDER BY id LIMIT 11 OFFSET ?').bind(page*10).all();
      const rows=[[btn('➕ 新增套餐','adm:new'),btn('设置剩余数量','adm:stock')]],nav=[];
