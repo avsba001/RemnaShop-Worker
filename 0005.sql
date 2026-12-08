@@ -1,0 +1,1 @@
+CREATE TABLE setting_edits (actor TEXT NOT NULL, message_id INTEGER NOT NULL, setting TEXT NOT NULL CHECK(setting IN ('notify','cleanup','interval','threshold')), value INTEGER NOT NULL CHECK(value>0), UNIQUE(actor,message_id)) STRICT;
