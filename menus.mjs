@@ -4,6 +4,7 @@ import {userPanel,lookupPrompt} from './panel-users.mjs';
 import {squadView} from './squads.mjs';
 import {settingReply,settingsView,updateSetting} from './ops-settings.mjs';
 import {dashboard} from './dashboard.mjs';
+import {bandwidth} from './bandwidth.mjs';
 const btn=(text,callback_data)=>({text,callback_data});
 const home=[btn('🔙 返回主菜单','home')];
 const prompt={new:'新增套餐：回复 名称 | 价格（元） | 天数 | 库存。例如：月卡 | 1.00 | 30 | 1',stock:'修改库存：回复 套餐名称 | 新剩余数量。-1 表示不限量。'};
@@ -12,7 +13,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  const view=(title,rows)=>cb?reply({method:'editMessageText',chat_id:user,message_id:m.message_id,text:title,reply_markup:{inline_keyboard:rows}}):send(user,title,rows);
  const back=[[btn('返回套餐管理','adm:list:0')]];
  if((!cb&&m.text==='/start')||data==='home'){
-   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('用户列表','adm:ul:0'),btn('面板用户检索','adm:pu')],[btn('提醒设置','adm:o:notify'),btn('清理设置','adm:o:cleanup')],[btn('异常设置','adm:o:anomaly')],[btn('🧾 订单审计','adm:a:all:0')],[btn('用户分组','adm:s:0'),btn('HWID 统计','adm:hwid')],[btn('数据统计','adm:d:summary')],[btn('预览商店','shop')]]);}
+   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('用户列表','adm:ul:0'),btn('面板用户检索','adm:pu')],[btn('提醒设置','adm:o:notify'),btn('清理设置','adm:o:cleanup')],[btn('异常设置','adm:o:anomaly')],[btn('🧾 订单审计','adm:a:all:0')],[btn('用户分组','adm:s:0'),btn('HWID 统计','adm:hwid')],[btn('数据统计','adm:d:summary'),btn('带宽看板','adm:bandwidth')],[btn('预览商店','shop')]]);}
    return view('欢迎使用自助服务！',[[btn('🛒 购买新订阅','shop')],[btn('📄 我的订单','orders')]]);
  }
  if(data==='orders'){
@@ -23,6 +24,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  if(data?.startsWith('adm:')){
    if(!admin)return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'仅管理员可用。',show_alert:true});
    if(data.startsWith('adm:d:'))return dashboard(env,data.slice(6),view);
+   if(data==='adm:bandwidth')return bandwidth(env,view);
    if(data.startsWith('adm:o:'))return settingsView(db,data,view,text=>reply({method:'sendMessage',chat_id:user,text,reply_markup:{force_reply:true}}));
    if(data.startsWith('adm:s:'))return squadView(env,data,view);
    if(data==='adm:pu:ask')return reply({method:'sendMessage',chat_id:user,text:lookupPrompt,reply_markup:{force_reply:true}});
