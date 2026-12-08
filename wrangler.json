@@ -1,5 +1,5 @@
 {
-  "name":"remnashop-worker", "main":"entry.mjs", "compatibility_date":"2025-07-01",
+  "name":"remnashop-worker123", "main":"entry.mjs", "compatibility_date":"2025-07-01",
   "compatibility_flags":["nodejs_compat"], "vars":{"TG_TEST_MODE":"1"},
   "d1_databases":[{"binding":"DB","database_name":"remnashop-db","database_id":"52b6c2e3-ebd7-4ff5-b8ab-55103ae2d9da"}],
   "rules":[{"type":"Text","globs":["**/*.sql"],"fallthrough":true}]
