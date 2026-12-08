@@ -1,5 +1,6 @@
 import {auditView} from './audit.mjs';
 import {hwidView} from './hwid.mjs';
+import {userPanel,lookupPrompt} from './panel-users.mjs';
 const btn=(text,callback_data)=>({text,callback_data});
 const home=[btn('🔙 返回主菜单','home')];
 const prompt={new:'新增套餐：回复 名称 | 价格（元） | 天数 | 库存。例如：月卡 | 1.00 | 30 | 1',stock:'修改库存：回复 套餐名称 | 新剩余数量。-1 表示不限量。'};
@@ -8,7 +9,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  const view=(title,rows)=>cb?reply({method:'editMessageText',chat_id:user,message_id:m.message_id,text:title,reply_markup:{inline_keyboard:rows}}):send(user,title,rows);
  const back=[[btn('返回套餐管理','adm:list:0')]];
  if((!cb&&m.text==='/start')||data==='home'){
-   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('🧾 订单审计','adm:a:all:0')],[btn('HWID 统计','adm:hwid')],[btn('预览商店','shop')]]);}
+   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('用户列表','adm:ul:0'),btn('面板用户检索','adm:pu')],[btn('🧾 订单审计','adm:a:all:0')],[btn('HWID 统计','adm:hwid')],[btn('预览商店','shop')]]);}
    return view('欢迎使用自助服务！',[[btn('🛒 购买新订阅','shop')],[btn('📄 我的订单','orders')]]);
  }
  if(data==='orders'){
@@ -18,6 +19,8 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  }
  if(data?.startsWith('adm:')){
    if(!admin)return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'仅管理员可用。',show_alert:true});
+   if(data==='adm:pu:ask')return reply({method:'sendMessage',chat_id:user,text:lookupPrompt,reply_markup:{force_reply:true}});
+   if(/^(?:adm:ul:\d{1,6}|adm:pu(?::tags)?)$/.test(data))return userPanel(env,data,view);
    if(data.startsWith('adm:a:'))return auditView(db,data,view);
    if(data==='adm:hwid'||data==='adm:hwid:top')return hwidView(env,data==='adm:hwid:top',view);
    if(/^adm:list:\d{1,6}$/.test(data)){
@@ -28,6 +31,8 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
    }
    const kind=data.slice(4);if(Object.hasOwn(prompt,kind))return reply({method:'sendMessage',chat_id:user,text:prompt[kind],reply_markup:{force_reply:true}});
  }
+ if(!cb&&m.reply_to_message?.from?.is_bot&&m.reply_to_message.text===lookupPrompt)
+   return admin?userPanel(env,{term:m.text??''},view):send(user,'仅管理员可用。');
  const kind=!cb&&m.reply_to_message?.from?.is_bot&&Object.keys(prompt).find(k=>prompt[k]===m.reply_to_message.text);
  if(!kind)return null;if(!admin)return send(user,'仅管理员可用。');
  const parts=(m.text??'').split(/[|｜]/).map(s=>s.trim());const [name,price,days]=parts,stock=parts.at(-1);
