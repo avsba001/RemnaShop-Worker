@@ -1,0 +1,1 @@
+CREATE TABLE subscription_changes (id TEXT PRIMARY KEY NOT NULL, actor TEXT NOT NULL, origin TEXT NOT NULL, uuid TEXT NOT NULL, flag TEXT NOT NULL, before_value INTEGER NOT NULL CHECK(before_value IN (0,1)), version TEXT NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','running','applied','stale','review'))) STRICT;

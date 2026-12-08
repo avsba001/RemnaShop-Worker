@@ -1,6 +1,6 @@
+import {subscriptionFlags as flags} from './subscription-edit.mjs';
 const btn=(text,callback_data)=>({text,callback_data});
 const home=[btn('返回主菜单','home')];
-const flags={serveJsonAtBaseSubscription:'根订阅地址输出 JSON',isShowCustomRemarks:'显示自定义备注',randomizeHosts:'随机排列节点'};
 export async function configView(env,action,view,request=fetch){
  const live=action==='adm:cfg:probe',subscription=action==='adm:cfg:sub';
  const configured=Boolean(env.PANEL_URL&&env.PANEL_TOKEN);
@@ -22,6 +22,7 @@ export async function configView(env,action,view,request=fetch){
    if(typeof p?.[key]!=='boolean')throw Error('invalid settings');
    return `${label}：${p[key]?'开启':'关闭'}`;
   });
-  return view(`订阅设置（只读）\n${values.join('\n')}`,rows);
+  const edits=env.PANEL_SUBSCRIPTION_WRITES==='1'?Object.entries(flags).map(([k,v])=>[btn(`修改：${v}`,`adm:sub:set:${k}`)]):[];
+  return view(`订阅设置${edits.length?'':'（只读）'}\n${values.join('\n')}`,[...edits,...rows]);
  }catch{return view('面板请求失败，请检查地址、权限和接口版本。',rows);}
 }

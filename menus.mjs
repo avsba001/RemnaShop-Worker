@@ -6,6 +6,7 @@ import {settingReply,settingsView,updateSetting} from './ops-settings.mjs';
 import {dashboard} from './dashboard.mjs';
 import {bandwidth} from './bandwidth.mjs';
 import {configView} from './admin-config.mjs';
+import {subscriptionEdit} from './subscription-edit.mjs';
 const btn=(text,callback_data)=>({text,callback_data});
 const home=[btn('🔙 返回主菜单','home')];
 const prompt={new:'新增套餐：回复 名称 | 价格（元） | 天数 | 库存。例如：月卡 | 1.00 | 30 | 1',stock:'修改库存：回复 套餐名称 | 新剩余数量。-1 表示不限量。'};
@@ -25,6 +26,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  if(data?.startsWith('adm:')){
    if(!admin)return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'仅管理员可用。',show_alert:true});
    if(data.startsWith('adm:d:'))return dashboard(env,data.slice(6),view);
+   if(data.startsWith('adm:sub:'))return subscriptionEdit(env,db,buyer,data,view);
    if(/^adm:cfg(?::(?:probe|sub))?$/.test(data))return configView(env,data,view);
    if(data==='adm:bandwidth')return bandwidth(env,view);
    if(data.startsWith('adm:o:'))return settingsView(db,data,view,text=>reply({method:'sendMessage',chat_id:user,text,reply_markup:{force_reply:true}}));
