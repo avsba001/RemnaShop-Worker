@@ -1,0 +1,13 @@
+import a from './0001.sql';
+import b from './0002.sql';
+import c from './0003.sql';
+import {init} from './init.mjs';
+import {route} from './telegram.mjs';
+let ready=false;
+export default {async fetch(request,env){
+  const path=new URL(request.url).pathname;
+  if(!['/health','/telegram/webhook','/payments/zpay/return','/payments/zpay/notify'].includes(path))return new Response('not found',{status:404});
+  try{if(!ready){await init(env.DB,[a,b,c]);ready=true;}}catch{return new Response('database unavailable',{status:503})}
+  if(path==='/health')return Response.json({service:'remnashop-worker',schema:3,mode:'test-shop'});
+  return route(request,env);
+}};
