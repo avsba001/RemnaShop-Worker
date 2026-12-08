@@ -1,6 +1,7 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {checkout} from './ledger.mjs';
 import {paymentRoute} from './payment.mjs';
+import {menuAction} from './menus.mjs';
 
 const text=(msg,status)=>new Response(msg,{status,headers:{'cache-control':'no-store'}});
 const reply=body=>Response.json(body,{headers:{'cache-control':'no-store'}});
@@ -18,7 +19,9 @@ export async function route(req,env){
   const cb=u.callback_query,m=cb?.message??u.message, user=cb?.from?.id??m?.from?.id;
   if(!validId(user)||m?.chat?.type!=='private'||m.chat.id!==user)return text('ok',200);
   const buyer=String(user), db=env.DB;
-  if(!cb && ['/start','/shop'].includes(m.text)){
+  const menu=await menuAction({env,cb,m,user,buyer,db,reply,send});
+  if(menu)return menu;
+  if((!cb && m.text==='/shop') || cb?.data==='shop'){
     const {results}=await db.prepare('SELECT * FROM plans WHERE stock<>0 ORDER BY id LIMIT 12').all();
     const rows=[];
     for(const p of results){
@@ -26,7 +29,7 @@ export async function route(req,env){
       await db.prepare('INSERT INTO confirmations VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(id,buyer,p.id,p.cents,p.days).run();
       rows.push([{text:`${p.id} · ${p.days} 天 · ¥${(p.cents/100).toFixed(2)}`,callback_data:`buy:${id}`}]);
     }
-    return send(user,rows.length?'测试商店：请选择要确认的套餐（不会真实收款）。':'暂无可购买的套餐。',rows);
+    return send(user,rows.length?'测试商店：请选择要确认的套餐（不会真实收款）。':'暂无可购买的套餐。',cb?[...rows,[{text:'返回主菜单',callback_data:'home'}]]:rows);
   }
   if(cb && /^buy:[a-f0-9]{32}$/.test(cb.data??'')){
     const id=cb.data.slice(4),q=await db.prepare('SELECT * FROM confirmations WHERE id=? AND buyer=?').bind(id,buyer).first();

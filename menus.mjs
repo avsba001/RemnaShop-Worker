@@ -1,0 +1,34 @@
+const btn=(text,callback_data)=>({text,callback_data});
+const home=[btn('🔙 返回主菜单','home')];
+const prompt={new:'新增套餐：回复 名称 | 价格（元） | 天数 | 库存。例如：月卡 | 1.00 | 30 | 1',stock:'修改库存：回复 套餐名称 | 新剩余数量。-1 表示不限量。'};
+export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
+ const data=cb?.data,admin=buyer===String(env.ADMIN_ID??'');
+ const view=(title,rows)=>cb?reply({method:'editMessageText',chat_id:user,message_id:m.message_id,text:title,reply_markup:{inline_keyboard:rows}}):send(user,title,rows);
+ const back=[[btn('返回套餐管理','adm:list:0')]];
+ if((!cb&&m.text==='/start')||data==='home'){
+   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('预览商店','shop')]]);}
+   return view('欢迎使用自助服务！',[[btn('🛒 购买新订阅','shop')],[btn('📄 我的订单','orders')]]);
+ }
+ if(data==='orders'){
+   const {results}=await db.prepare('SELECT id,plan,cents,status FROM orders WHERE buyer=? ORDER BY rowid DESC LIMIT 10').bind(buyer).all();
+   const label={pending:'待付款或待交付',processing:'交付中',review:'待核对',delivered:'已交付'};
+   return view('我的订单（最近十笔）\n'+(results.map(r=>`${r.plan} · ¥${(r.cents/100).toFixed(2)} · ${label[r.status]}\n${r.id}`).join('\n')||'暂无订单。'),[home]);
+ }
+ if(data?.startsWith('adm:')){
+   if(!admin)return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'仅管理员可用。',show_alert:true});
+   if(/^adm:list:\d{1,6}$/.test(data)){
+     const page=Number(data.split(':')[2]);const {results}=await db.prepare('SELECT * FROM plans ORDER BY id LIMIT 11 OFFSET ?').bind(page*10).all();
+     const rows=[[btn('➕ 新增套餐','adm:new'),btn('设置剩余数量','adm:stock')]],nav=[];
+     if(page)nav.push(btn('上一页',`adm:list:${page-1}`));if(results.length>10)nav.push(btn('下一页',`adm:list:${page+1}`));if(nav.length)rows.push(nav);
+     return view('📦 套餐管理\n'+(results.slice(0,10).map(p=>`${p.id} · ¥${(p.cents/100).toFixed(2)} · ${p.days} 天 · 库存 ${p.stock===-1?'不限量':p.stock}`).join('\n')||'暂无套餐。'),[...rows,home]);
+   }
+   const kind=data.slice(4);if(Object.hasOwn(prompt,kind))return reply({method:'sendMessage',chat_id:user,text:prompt[kind],reply_markup:{force_reply:true}});
+ }
+ const kind=!cb&&m.reply_to_message?.from?.is_bot&&Object.keys(prompt).find(k=>prompt[k]===m.reply_to_message.text);
+ if(!kind)return null;if(!admin)return send(user,'仅管理员可用。');
+ const parts=(m.text??'').split(/[|｜]/).map(s=>s.trim());const [name,price,days]=parts,stock=parts.at(-1);
+ if(!name||name.length>40||/[\x00-\x1f]/.test(name)||!/^(-1|0|[1-9]\d{0,7})$/.test(stock)||(kind==='new'?(parts.length!==4||!/^(0|[1-9]\d{0,6})(\.\d{1,2})?$/.test(price)||Number(price)<=0||!/^[1-9]\d{0,3}$/.test(days)):parts.length!==2))return send(user,'格式或数值不正确，请重新回复提示。',back);
+ try{await db.prepare('INSERT INTO plan_edits VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(`${buyer}:${m.message_id}`,kind,name,Number(stock),kind==='new'?Math.round(Number(price)*100):null,kind==='new'?Number(days):null).run();}
+ catch(e){if(/duplicate plan|unknown plan/.test(String(e.message)+' '+String(e.cause?.message)))return send(user,kind==='new'?'已有同名套餐，未修改。':'找不到此套餐，未修改。',back);throw e;}
+ return send(user,`已处理：${name}`,back);
+}
