@@ -1,7 +1,7 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {renewalOptions,confirmRenewal} from './renewal.mjs';
 import {checkout} from './ledger.mjs';
-import {manualAlipay} from './manual-alipay.mjs';
+import {manualAlipay,loadManualSettings} from './manual-alipay.mjs';
 import {purchaseConfig,purchaseOptions,confirmPurchase} from './purchase.mjs';
 import {paymentRoute} from './payment.mjs';
 import {menuAction} from './menus.mjs';
@@ -21,6 +21,7 @@ export async function route(req,env){
   if(!u||!Number.isSafeInteger(u.update_id))return text('invalid update',400);
   const cb=u.callback_query,m=cb?.message??u.message, user=cb?.from?.id??m?.from?.id;
   if(!validId(user)||m?.chat?.type!=='private'||m.chat.id!==user)return text('ok',200);
+  if(env.ADMIN_ID)env=await loadManualSettings(env);
   const buyer=String(user), db=env.DB;
   const view=(message,rows)=>reply({method:'editMessageText',chat_id:user,message_id:m.message_id,text:message,reply_markup:{inline_keyboard:rows}});
   const manualView=await manualAlipay({env,db,cb,m,user,buyer,reply,view,send});

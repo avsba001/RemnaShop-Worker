@@ -11,7 +11,7 @@ import {renewalOptions,confirmRenewal,deliverRenewal} from './renewal.mjs';
 import {purchaseOptions,purchaseConfig,confirmPurchase,deliverPurchase,purchaseSubscription} from './purchase.mjs';
 
 const sqlite=process.env.LEDGER_SQLITE_ONLY==='1';
-const migrations=Array.from({length:19},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
+const migrations=Array.from({length:20},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
 const sign=fields=>createHash('md5').update(Object.keys(fields).sort().map(key=>`${key}=${fields[key]}`).join('&')+'local-test').digest('hex');
 
 test(`${sqlite?'SQLite adapter':'local workerd'}: ZPAY renewal checkout, callback and single delivery`,async()=>{

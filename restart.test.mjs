@@ -7,7 +7,7 @@ import {localHarness} from './sqlite-harness.mjs';
 import {init} from './init.mjs';
 import {checkout} from './ledger.mjs';
 import {processReceipts} from './payment.mjs';
-const ddl=Array.from({length:19},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
+const ddl=Array.from({length:20},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
 test('fresh install, concurrent init, reopen, stuck claim and preserved receipt',async()=>{
  const file=join(mkdtempSync(join(tmpdir(),'shop-worker-test-')),'state.db');
  let h=localHarness(file),db=h.getD1Database();

@@ -17,7 +17,8 @@ import p from './0016.sql';
 import q from './0017.sql';
 import r from './0018.sql';
 import s from './0019.sql';
-import {manualEnabled} from './manual-alipay.mjs';
+import t from './0020.sql';
+import {manualDeliveryEnabled} from './manual-alipay.mjs';
 import {deliverPurchase,purchaseConfig} from './purchase.mjs';
 import {processReceipts} from './payment.mjs';
 import {deliverRenewal} from './renewal.mjs';
@@ -25,7 +26,7 @@ import {runAutoCleanup,autoCleanupEnabled} from './cleanup.mjs';
 import {runReminders,remindersEnabled} from './reminders.mjs';
 import {init} from './init.mjs';
 import {route} from './telegram.mjs';
-const migrations=[a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s];
+const migrations=[a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t];
 let ready;
 function initialize(db){
   return ready ??= init(db,migrations).catch(error=>{ready=undefined;throw error});
@@ -34,7 +35,7 @@ export default {
 async scheduled(_event,env){
   const fulfillRenewals=env.ZPAY_RENEWALS_ENABLED==='1';
   const fulfillPurchases=Boolean(purchaseConfig(env));
-  const manual=manualEnabled(env);
+  const manual=manualDeliveryEnabled(env);
   if(!remindersEnabled(env)&&!autoCleanupEnabled(env)&&!fulfillRenewals&&!fulfillPurchases&&!manual)return;
   await initialize(env.DB);
   const jobs=await Promise.allSettled([runReminders(env),runAutoCleanup(env),
@@ -48,6 +49,6 @@ async fetch(request,env){
   const path=new URL(request.url).pathname;
   if(!['/health','/telegram/webhook','/payments/zpay/return','/payments/zpay/notify'].includes(path))return new Response('not found',{status:404});
   try{await initialize(env.DB);}catch{return new Response('database unavailable',{status:503})}
-  if(path==='/health')return Response.json({service:'remnashop-worker',schema:19,mode:'test-shop',panelProbe:2});
+  if(path==='/health')return Response.json({service:'remnashop-worker',schema:20,mode:'test-shop',panelProbe:2});
   return route(request,env);
 }};

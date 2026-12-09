@@ -10,8 +10,8 @@ export function purchaseProfile(traffic,strategy,squads){
   return {traffic,strategy,squads:JSON.stringify([...new Set(squads.map(x=>x.toLowerCase()))].sort())};
 }
 
-export function purchaseConfig(env,manual=false){
-  if(!env.PANEL_TOKEN||!(manual?manualEnabled(env):env.ZPAY_PURCHASES_ENABLED==='1'))return null;
+export function purchaseConfig(env,manual=false,existing=false){
+  if(!env.PANEL_TOKEN||!(manual?(existing||manualEnabled(env)):env.ZPAY_PURCHASES_ENABLED==='1'))return null;
   const config=manual?{merchant:manualMerchant}:zpayRenewalConfig({...env,ZPAY_RENEWALS_ENABLED:'1'});
   try{
     const panel=new URL(env.PANEL_URL);
@@ -85,7 +85,7 @@ export async function purchaseSubscription(env,buyer,id,view,request=fetch){
 export async function deliverPurchase(env,order,request=fetch){
   const q=await env.DB.prepare(`SELECT c.buyer,c.plan,c.cents,c.days,z.* FROM confirmations c JOIN zpay_purchases z ON z.quote_id=c.id
     WHERE c.id=?`).bind(order.id).first();
-  const config=purchaseConfig(env,q?.merchant===manualMerchant);
+  const config=purchaseConfig(env,q?.merchant===manualMerchant,true);
   const buyer=Number(order.buyer);
   if(!config||!q||q.origin!==config.panel||q.buyer!==order.buyer||!Number.isSafeInteger(buyer)||buyer<=0||
     q.days!==order.days||q.cents!==order.cents||q.plan!==order.plan||q.panel_user!==null)throw Error('purchase requires review');

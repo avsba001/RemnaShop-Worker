@@ -37,5 +37,5 @@ export function paymentSettings(env,view) {
     `ZPAY 新购收款与交付：${purchaseConfig(env)?'已开启':'未开启'}`,
     'USDT 收款：尚未接入。',
     '请在 Cloudflare 的变量和机密中管理支付凭据。',
-  ].join('\n'), [[button('查看订单审计','adm:a:all:0')],[button('人工支付宝审核','adm:manual')],home]);
+  ].join('\n'), [[button('查看订单审计','adm:a:all:0')],[button('支付宝人工审核设置','adm:manual-settings'),button('待审核订单','adm:manual')],home]);
 }
