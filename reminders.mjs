@@ -32,6 +32,9 @@ export async function runReminders(env, request = fetch, now = Date.now()) {
     for (const user of response.users) {
       const expiry = Date.parse(user?.expireAt);
       if (!validId(user?.id) || !validId(user.telegramId) || !['ACTIVE','LIMITED'].includes(user.status) || !Number.isFinite(expiry) || expiry<=now || expiry>now+notify*day) continue;
+      const binding = await db.prepare('SELECT 1 AS present FROM subscription_bindings WHERE origin=? AND panel_user=? AND telegram_id=?')
+        .bind(origin,user.id,user.telegramId).first();
+      if (!binding) continue;
       const key = [origin,user.id,expiry,user.telegramId];
       const claim = await db.prepare(`INSERT INTO expiry_notices(origin,panel_user,expiry,recipient,attempted,status)
         VALUES (?,?,?,?,?,'sending') ON CONFLICT(origin,panel_user,expiry,recipient) DO UPDATE SET

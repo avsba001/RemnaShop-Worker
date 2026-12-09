@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {init} from './init.mjs';
@@ -23,8 +23,10 @@ test('reminders deduplicate concurrent scans and preserve uncertain sends', asyn
   return Response.json({ok:true});
  };
  try{
-  const ddl=Array.from({length:12},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
-  await init(DB,ddl.slice(0,11));await init(DB,ddl);
+  const ddl=Array.from({length:14},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
+    await init(DB,ddl.slice(0,13));await init(DB,ddl);
+  DB.prepare("INSERT INTO subscription_bindings(origin,panel_user,telegram_id) VALUES ('https://panel.invalid',1,1),('https://panel.invalid',2,2)").run();
+  rows.push({id:5,telegramId:5,status:'ACTIVE',expireAt:'2026-12-11T00:00:00Z'});
   await runReminders({...env,TG_REMINDERS_ENABLED:'0'},()=>assert.fail('disabled'),now);
   await Promise.all([runReminders(env,mock,now),runReminders(env,mock,now)]);
   await runReminders(env,mock,now+3600000);

@@ -1,3 +1,4 @@
+import {bindingView} from './bindings.mjs';
 import {cleanup,cleanupReply,cleanupPrompt} from './cleanup.mjs';
 import {remindersEnabled} from './reminders.mjs';
 import {broadcastView,draftBroadcast,isBroadcastReply,riskAudit} from './broadcast.mjs';
@@ -23,8 +24,9 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  const back=[[btn('返回套餐管理','adm:list:0')]];
  if((!cb&&m.text==='/start')||data==='home'){
    if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('用户列表','adm:ul:0'),btn('面板用户检索','adm:pu')],[btn('提醒设置','adm:o:notify'),btn('清理设置','adm:o:cleanup')],[btn('异常设置','adm:o:anomaly')],[btn('🧾 订单审计','adm:a:all:0')],[btn('用户分组','adm:s:0'),btn('HWID 统计','adm:hwid')],[btn('数据统计','adm:d:summary'),btn('带宽看板','adm:bandwidth')],[btn('订阅设置','adm:cfg:sub'),btn('面板配置','adm:cfg')],[btn('Node GeoCheck','adm:geo:0')],[btn('操作时间线','adm:ops:0'),btn('收款设置','adm:pay')],[btn('风控策略','adm:risk'),btn('模板中心','adm:tpl')],[btn('批量操作','adm:bulk'),btn('批量任务','adm:jobs')],[btn('群发通知','adm:cast'),btn('风控回溯','adm:ra:0')],[btn('预览商店','shop')]]);}
-   return view('欢迎使用自助服务！',[[btn('🛒 购买新订阅','shop')],[btn('📄 我的订单','orders')]]);
+   return view('欢迎使用自助服务！',[[btn('🛒 购买新订阅','shop')],[btn('我的订阅','subscription')],[btn('📄 我的订单','orders')]]);
  }
+ if(data==='subscription')return bindingView(env,db,buyer,view);
  if(data==='orders'){
    const {results}=await db.prepare('SELECT id,plan,cents,status FROM orders WHERE buyer=? ORDER BY rowid DESC LIMIT 10').bind(buyer).all();
    const label={pending:'待付款或待交付',processing:'交付中',review:'待核对',delivered:'已交付'};
@@ -60,7 +62,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
    const kind=data.slice(4);if(Object.hasOwn(prompt,kind))return reply({method:'sendMessage',chat_id:user,text:prompt[kind],reply_markup:{force_reply:true}});
  }
  if(!cb&&m.reply_to_message?.from?.is_bot&&m.reply_to_message.text===lookupPrompt)
-   return admin?userPanel(env,{term:m.text??''},view):send(user,'仅管理员可用。');
+   return admin ? (/^tg:[1-9]\d{0,15}$/.test(m.text??'') ? bindingView(env,db,m.text.slice(3),view,fetch,true) : userPanel(env,{term:m.text??''},view)) : send(user,'仅管理员可用。');
  const riskKind=!cb&&riskReply(m);
  if(riskKind)return admin?riskInput(db,buyer,m,riskKind,view):send(user,'仅管理员可用。');
  const bulkKind=!cb&&bulkReply(m);

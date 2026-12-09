@@ -1,6 +1,6 @@
 const btn=(text,callback_data)=>({text,callback_data});
 const back=[btn('返回主菜单','home')];
-export const lookupPrompt='查找面板用户：请回复 id:123、username:alice 或 short:短UUID。纯数字按面板 ID 查询。';
+export const lookupPrompt='查找面板用户：请回复 id:123、username:alice、short:短UUID 或 tg:123456789。纯数字按面板 ID 查询。';
 const clean=s=>String(s??'').replace(/\s+/g,' ').slice(0,80);
 function identity(input){
  const m=/^(?:(id|username|short):)?([^\s:]{1,128})$/.exec(input.trim());
