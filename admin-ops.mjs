@@ -4,7 +4,8 @@ const events = {
   'plan:new': '新增套餐', 'plan:stock': '修改库存', 'settings:saved': '保存运维设置',
   'subscription:applied': '修改订阅设置', 'subscription:stale': '取消提交订阅设置',
   'subscription:review': '订阅设置待核对', 'node:submitted': '发起节点检测',
-  'node:review': '节点检测待核对',
+  'node:review': '节点检测待核对', 'risk:saved': '保存风控策略',
+  'risk:template': '应用运营模板', 'risk:snapshot': '保存自定义模板',
 };
 const clean = value => value.replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').slice(0, 80);
 

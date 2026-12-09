@@ -1,3 +1,4 @@
+import {riskView,riskReply,riskInput} from './risk-config.mjs';
 import {operationsView,paymentSettings} from './admin-ops.mjs';
 import {geoCheck} from './geocheck.mjs';
 import {auditView} from './audit.mjs';
@@ -17,7 +18,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  const view=(title,rows)=>cb?reply({method:'editMessageText',chat_id:user,message_id:m.message_id,text:title,reply_markup:{inline_keyboard:rows}}):send(user,title,rows);
  const back=[[btn('返回套餐管理','adm:list:0')]];
  if((!cb&&m.text==='/start')||data==='home'){
-   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('用户列表','adm:ul:0'),btn('面板用户检索','adm:pu')],[btn('提醒设置','adm:o:notify'),btn('清理设置','adm:o:cleanup')],[btn('异常设置','adm:o:anomaly')],[btn('🧾 订单审计','adm:a:all:0')],[btn('用户分组','adm:s:0'),btn('HWID 统计','adm:hwid')],[btn('数据统计','adm:d:summary'),btn('带宽看板','adm:bandwidth')],[btn('订阅设置','adm:cfg:sub'),btn('面板配置','adm:cfg')],[btn('Node GeoCheck','adm:geo:0')],[btn('操作时间线','adm:ops:0'),btn('收款设置','adm:pay')],[btn('预览商店','shop')]]);}
+   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('用户列表','adm:ul:0'),btn('面板用户检索','adm:pu')],[btn('提醒设置','adm:o:notify'),btn('清理设置','adm:o:cleanup')],[btn('异常设置','adm:o:anomaly')],[btn('🧾 订单审计','adm:a:all:0')],[btn('用户分组','adm:s:0'),btn('HWID 统计','adm:hwid')],[btn('数据统计','adm:d:summary'),btn('带宽看板','adm:bandwidth')],[btn('订阅设置','adm:cfg:sub'),btn('面板配置','adm:cfg')],[btn('Node GeoCheck','adm:geo:0')],[btn('操作时间线','adm:ops:0'),btn('收款设置','adm:pay')],[btn('风控策略','adm:risk'),btn('模板中心','adm:tpl')],[btn('预览商店','shop')]]);}
    return view('欢迎使用自助服务！',[[btn('🛒 购买新订阅','shop')],[btn('📄 我的订单','orders')]]);
  }
  if(data==='orders'){
@@ -29,6 +30,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
    if(!admin)return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'仅管理员可用。',show_alert:true});
    if(/^adm:ops:\d{1,5}$/.test(data))return operationsView(db,Number(data.slice(8)),view);
    if(data==='adm:pay')return paymentSettings(env,view);
+   if(/^adm:(?:risk|tpl)(?::|$)/.test(data))return riskView(db,buyer,data,view,text=>reply({method:'sendMessage',chat_id:user,text,reply_markup:{force_reply:true}}));
    if(data.startsWith('adm:geo:'))return geoCheck(env,db,buyer,data,view);
    if(data.startsWith('adm:d:'))return dashboard(env,data.slice(6),view);
    if(data.startsWith('adm:sub:'))return subscriptionEdit(env,db,buyer,data,view);
@@ -50,6 +52,8 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  }
  if(!cb&&m.reply_to_message?.from?.is_bot&&m.reply_to_message.text===lookupPrompt)
    return admin?userPanel(env,{term:m.text??''},view):send(user,'仅管理员可用。');
+ const riskKind=!cb&&riskReply(m);
+ if(riskKind)return admin?riskInput(db,buyer,m,riskKind,view):send(user,'仅管理员可用。');
  const setting=!cb&&settingReply(m);
  if(setting)return admin?updateSetting(db,setting,buyer,m,(text,rows)=>send(user,text,rows)):send(user,'仅管理员可用。');
  const kind=!cb&&m.reply_to_message?.from?.is_bot&&Object.keys(prompt).find(k=>prompt[k]===m.reply_to_message.text);
