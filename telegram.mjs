@@ -34,10 +34,14 @@ export async function route(req,env){
     try {
       const result=await confirmRenewal(env,buyer,cb.data.slice(10));
       if(result) {
-        const {order,target}=result;
+        const {order,target,paid,payable,paymentUrl}=result;
+        const rows=[[{text:'返回我的订阅',callback_data:'subscription'}]];
+        if(paymentUrl)rows.unshift([{text:'支付宝付款',url:paymentUrl}]);
+        const status={pending:paid?'已到账，等待续费。':'待付款。',processing:'已到账，正在续费。',
+          review:'已到账，等待管理员核对。',delivered:'续费已交付。'};
         return reply({method:'editMessageText',chat_id:user,message_id:m.message_id,
-          text:`测试续费订单已创建：${order.id}\n订阅 #${target} · ${order.days} 天 · ¥${(order.cents/100).toFixed(2)}\n未付款，未修改订阅。`,
-          reply_markup:{inline_keyboard:[[{text:'返回我的订阅',callback_data:'subscription'}]]}});
+          text:`${payable?'续费订单':'测试续费订单'}：${order.id}\n订阅 #${target} · ${order.days} 天 · ¥${(order.cents/100).toFixed(2)}\n${payable?status[order.status]:'未付款，未修改订阅。'}`,
+          reply_markup:{inline_keyboard:rows}});
       }
     } catch { /* Stale quotes and upstream errors require a new selection. */ }
     return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'续费确认已失效、套餐售罄或暂时无法核验，请重新选择。',show_alert:true});

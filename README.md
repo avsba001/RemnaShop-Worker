@@ -2,8 +2,14 @@
 
 [![部署到 Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/avsba001/RemnaShop-Worker)
 
-当前为测试商店，不支持正式售卖；不要绑定正式机器人或支付商户。按钮须在本项目发布至公开仓库后使用。
+当前为迁移测试版。请使用独立测试机器人、测试商户和测试面板。
 
 在 Cloudflare 部署页授权 GitHub 并确认 Worker 和 D1 资源名称。部署后打开 `/health` 触发空库初始化；同一数据库重启或重复部署不会清空数据。这个检查不验证外部服务。
 
 独立测试机器人需要配置 Worker Secret `TG_WEBHOOK_SECRET`，并注册路径 `/telegram/webhook` 的 Webhook，注册时使用相同的 secret_token。不要把凭据提交到 Git。
+
+## ZPAY 续费联调
+
+续费收款和面板交付默认关闭。隔离联调环境需要配置 `ZPAY_RENEWALS_ENABLED=1`、`ZPAY_PID`、Worker Secret `ZPAY_KEY` 和 `PAYMENT_PUBLIC_URL`（Worker 对外 HTTPS 源地址，可选 `ZPAY_CID` 指定通道）。`PANEL_URL` 和 `PANEL_TOKEN` 应指向隔离面板环境。
+
+从「我的订阅」重新选择套餐后才会生成可付款续费订单。旧测试订单保留原样。回调 `/payments/zpay/notify` 验签并保存到账流水，Cron 每五分钟处理到账队列。浏览器返回页仅提示回 Telegram 查询状态。交付结果不明时，管理员可在「订单审计 → 待核对」查看到账流水并与面板记录核对。

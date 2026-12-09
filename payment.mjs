@@ -6,6 +6,25 @@ export function signature(fields,key){
     .map(k=>`${k}=${fields[k]}`).join('&');
   return createHash('md5').update(text+key,'utf8').digest('hex');
 }
+export function zpayRenewalConfig(env){
+  if(env.ZPAY_RENEWALS_ENABLED!=='1'||!/^\d+$/.test(env.ZPAY_PID??'')||!env.ZPAY_KEY)return null;
+  const cid=env.ZPAY_CID?.trim();
+  if(cid && !/^\d+$/.test(cid))return null;
+  try {
+    const url=new URL(env.PAYMENT_PUBLIC_URL);
+    if(url.protocol!=='https:'||url.href!==`${url.origin}/`)return null;
+    return {merchant:env.ZPAY_PID,origin:url.origin,cid};
+  } catch {return null}
+}
+
+export function zpayRenewalLink(env,config,order){
+  const fields={pid:config.merchant,type:'alipay',out_trade_no:order.id,
+    notify_url:`${config.origin}/payments/zpay/notify`,return_url:`${config.origin}/payments/zpay/return`,
+    name:'订阅续费',money:(order.cents/100).toFixed(2)};
+  if(config.cid)fields.cid=config.cid;
+  return `https://zpayz.cn/submit.php?${new URLSearchParams({...fields,sign:signature(fields,env.ZPAY_KEY),sign_type:'MD5'})}`;
+}
+
 function plain(body,status=200){return new Response(body,{status,headers:{'cache-control':'no-store','referrer-policy':'no-referrer'}})}
 
 export async function paymentRoute(req,env){
@@ -27,9 +46,11 @@ export async function paymentRoute(req,env){
   try {
     // First writer wins on both order and trade; replay succeeds only for an identical receipt.
     const [,previous]=await env.DB.batch([
-      env.DB.prepare(`INSERT INTO receipts(order_id,trade,cents) SELECT id,?,cents FROM orders
-        WHERE id=? AND cents=? ON CONFLICT DO NOTHING`).bind(p.trade_no,p.out_trade_no,cents),
-      env.DB.prepare('SELECT trade,cents FROM receipts WHERE order_id=?').bind(p.out_trade_no)
+      env.DB.prepare(`INSERT INTO receipts(order_id,trade,cents) SELECT o.id,?,o.cents FROM orders o
+        JOIN zpay_renewals z ON z.quote_id=o.id
+        WHERE o.id=? AND o.cents=? AND z.merchant=? ON CONFLICT DO NOTHING`).bind(p.trade_no,p.out_trade_no,cents,p.pid),
+      env.DB.prepare(`SELECT r.trade,r.cents FROM receipts r JOIN zpay_renewals z ON z.quote_id=r.order_id
+        WHERE r.order_id=? AND z.merchant=?`).bind(p.out_trade_no,p.pid)
     ]);
     const row=previous.results[0];return row?.trade===p.trade_no && row.cents===cents?plain('success'):plain('fail',400);
   } catch {return plain('temporarily unavailable',503)}
@@ -38,8 +59,10 @@ export async function paymentRoute(req,env){
 export async function processReceipts(db,send){
   if(typeof send!=='function')throw Error('no panel adapter');
   // Lost response or terminated Worker: never automatically reclaim a panel write.
-  await db.prepare(`UPDATE orders SET status='review' WHERE status='processing' AND claimed_at<unixepoch()-900`).run();
+  await db.prepare(`UPDATE orders SET status='review' WHERE status='processing' AND claimed_at<=unixepoch()-900
+    AND id IN (SELECT quote_id FROM zpay_renewals)`).run();
   const {results}=await db.prepare(`SELECT r.* FROM receipts r JOIN orders o ON o.id=r.order_id
+    JOIN zpay_renewals z ON z.quote_id=o.id
     WHERE o.status='pending' ORDER BY r.received_at,r.order_id LIMIT 10`).all();
   for(const r of results)await fulfillVerified(db,r.order_id,r.trade,r.cents,send);
 }

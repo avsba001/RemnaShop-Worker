@@ -17,7 +17,10 @@ export async function fulfillVerified(db,id,trade,cents,send){
   const claim=await db.prepare(`UPDATE orders SET trade=?,status='processing',claimed_at=unixepoch()
     WHERE id=? AND cents=? AND status='pending'`).bind(trade,id,cents).run();
   const order=await read(db,id);
-  if(!order || order.trade!==trade || order.cents!==cents) throw Error('receipt mismatch');
+  if(!order || order.cents!==cents) throw Error('receipt mismatch');
+  // A paid renewal can wait while another order extends the same subscription.
+  if(claim.meta.changes===0 && order.status==='pending' && order.trade===null)return 'pending';
+  if(order.trade!==trade)throw Error('receipt mismatch');
   if(claim.meta.changes!==1) return order.status;
   let status='delivered';
   try { await send(order); } catch { status='review'; }

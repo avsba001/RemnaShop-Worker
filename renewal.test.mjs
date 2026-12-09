@@ -26,7 +26,7 @@ test('Telegram renewal validates ownership, locks the quote and reserves stock o
   };
   const button=result=>result.reply_markup.inline_keyboard[0][0].callback_data;
   try{
-    const migrations=Array.from({length:16},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
+    const migrations=Array.from({length:17},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
     await init(DB,migrations.slice(0,15));
     DB.prepare("INSERT INTO plans VALUES ('Monthly',2,1200,30)").run();
     await init(DB,migrations);
@@ -46,10 +46,18 @@ test('Telegram renewal validates ownership, locks the quote and reserves stock o
     const next=button(await click(subscription));
     const results=await Promise.all([click(next),click(next)]);
     assert.deepEqual(results.map(result=>result.method),['editMessageText','editMessageText']);
+    assert.match(results[0].text,/测试续费订单/);
+    assert.equal(results[0].reply_markup.inline_keyboard.flat().some(button=>button.url),false);
     assert.equal(DB.prepare('SELECT count(*) AS n FROM orders').first().n,1);
     assert.equal(DB.prepare('SELECT stock FROM plans').first().stock,1);
     const row=DB.prepare('SELECT q.panel_user,o.cents,o.days FROM orders o JOIN renewal_quotes q ON q.id=o.id').first();
     assert.deepEqual({...row},{panel_user:42,cents:1500,days:30});
+    Object.assign(env,{ZPAY_RENEWALS_ENABLED:'1',ZPAY_PID:'111',ZPAY_KEY:'fake',PAYMENT_PUBLIC_URL:'https://worker.invalid'});
+    const paidQuote=button(await click(subscription));
+    const paidOrder=await click(paidQuote);
+    assert.match(paidOrder.text,/待付款/);
+    assert.match(paidOrder.reply_markup.inline_keyboard[0][0].url,/^https:\/\/zpayz\.cn\/submit\.php\?/);
+    DB.prepare("UPDATE plans SET stock=1").run();
     const removed=button(await click(subscription));
     DB.prepare('DELETE FROM subscription_bindings WHERE panel_user=42').run();
     assert.equal((await click(removed)).method,'answerCallbackQuery');

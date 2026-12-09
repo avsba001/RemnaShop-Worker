@@ -25,12 +25,15 @@ export async function operationsView(db, page, view) {
   return view(`操作时间线 · 第 ${page+1} 页\n仅包含启用时间线后记录的操作。\n\n${lines.join('\n\n') || '本页暂无操作。'}`,rows);
 }
 
+import {zpayRenewalConfig} from './payment.mjs';
+
 export function paymentSettings(env,view) {
   const configured = Boolean(env.ZPAY_PID && env.ZPAY_KEY);
   return view([
     '收款设置',
     `ZPAY 回调配置：${configured?'已配置':'未配置'}`,
-    '测试商店：不生成真实付款链接。',
+    `ZPAY 续费收款与交付：${zpayRenewalConfig(env)?'已开启':'未开启'}`,
+    '新购开通：仅测试下单。',
     '人工支付宝审核、USDT 收款：尚未接入。',
     '请在 Cloudflare 的变量和机密中管理支付凭据。',
   ].join('\n'), [[button('查看订单审计','adm:a:all:0')],home]);
