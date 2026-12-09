@@ -1,3 +1,4 @@
+import {cleanup,cleanupReply,cleanupPrompt} from './cleanup.mjs';
 import {remindersEnabled} from './reminders.mjs';
 import {broadcastView,draftBroadcast,isBroadcastReply,riskAudit} from './broadcast.mjs';
 import {bulkView,bulkReply,prepareBulk} from './bulk.mjs';
@@ -42,6 +43,8 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
    if(data.startsWith('adm:sub:'))return subscriptionEdit(env,db,buyer,data,view);
    if(/^adm:cfg(?::(?:probe|sub))?$/.test(data))return configView(env,data,view);
    if(data==='adm:bandwidth')return bandwidth(env,view);
+   if(data==='adm:clean:ask')return reply({method:'sendMessage',chat_id:user,text:cleanupPrompt,reply_markup:{force_reply:true}});
+   if(data.startsWith('adm:clean:run:'))return cleanup(env,db,buyer,data,view);
    if(data.startsWith('adm:o:'))return settingsView(db,data,view,text=>reply({method:'sendMessage',chat_id:user,text,reply_markup:{force_reply:true}}),remindersEnabled(env));
    if(data.startsWith('adm:s:'))return squadView(env,data,view);
    if(data==='adm:pu:ask')return reply({method:'sendMessage',chat_id:user,text:lookupPrompt,reply_markup:{force_reply:true}});
@@ -63,6 +66,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  const bulkKind=!cb&&bulkReply(m);
  if(bulkKind)return admin?prepareBulk(env,db,buyer,bulkKind,m,view):send(user,'仅管理员可用。');
  if(!cb&&isBroadcastReply(m))return admin?draftBroadcast(env,db,buyer,m,view):send(user,'仅管理员可用。');
+ if(!cb&&cleanupReply(m))return admin?cleanup(env,db,buyer,m.text??'',view):send(user,'仅管理员可用。');
  const setting=!cb&&settingReply(m);
  if(setting)return admin?updateSetting(db,setting,buyer,m,(text,rows)=>send(user,text,rows)):send(user,'仅管理员可用。');
  const kind=!cb&&m.reply_to_message?.from?.is_bot&&Object.keys(prompt).find(k=>prompt[k]===m.reply_to_message.text);

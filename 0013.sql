@@ -1,0 +1,1 @@
+CREATE TABLE cleanup_actions (id TEXT PRIMARY KEY NOT NULL, actor TEXT NOT NULL, origin TEXT NOT NULL, user_id INTEGER NOT NULL, action TEXT NOT NULL CHECK(action IN ('disable','delete')), expiry INTEGER NOT NULL, user_status TEXT NOT NULL, expires INTEGER NOT NULL, phase TEXT NOT NULL DEFAULT 'pending' CHECK(phase IN ('pending','running','stale','review','done'))) STRICT;
