@@ -33,6 +33,6 @@ async fetch(request,env){
   const path=new URL(request.url).pathname;
   if(!['/health','/telegram/webhook','/payments/zpay/return','/payments/zpay/notify'].includes(path))return new Response('not found',{status:404});
   try{await initialize(env.DB);}catch{return new Response('database unavailable',{status:503})}
-  if(path==='/health')return Response.json({service:'remnashop-worker',schema:15,mode:'test-shop'});
+  if(path==='/health')return Response.json({service:'remnashop-worker',schema:15,mode:'test-shop',panelProbe:2});
   return route(request,env);
 }};
