@@ -13,11 +13,12 @@ import l from './0012.sql';
 import m from './0013.sql';
 import n from './0014.sql';
 import o from './0015.sql';
+import p from './0016.sql';
 import {runAutoCleanup,autoCleanupEnabled} from './cleanup.mjs';
 import {runReminders,remindersEnabled} from './reminders.mjs';
 import {init} from './init.mjs';
 import {route} from './telegram.mjs';
-const migrations=[a,b,c,d,e,f,g,h,i,j,k,l,m,n,o];
+const migrations=[a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p];
 let ready;
 function initialize(db){
   return ready ??= init(db,migrations).catch(error=>{ready=undefined;throw error});
@@ -33,6 +34,6 @@ async fetch(request,env){
   const path=new URL(request.url).pathname;
   if(!['/health','/telegram/webhook','/payments/zpay/return','/payments/zpay/notify'].includes(path))return new Response('not found',{status:404});
   try{await initialize(env.DB);}catch{return new Response('database unavailable',{status:503})}
-  if(path==='/health')return Response.json({service:'remnashop-worker',schema:15,mode:'test-shop',panelProbe:2});
+  if(path==='/health')return Response.json({service:'remnashop-worker',schema:16,mode:'test-shop',panelProbe:2});
   return route(request,env);
 }};

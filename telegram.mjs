@@ -1,4 +1,5 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
+import {renewalOptions,confirmRenewal} from './renewal.mjs';
 import {checkout} from './ledger.mjs';
 import {paymentRoute} from './payment.mjs';
 import {menuAction} from './menus.mjs';
@@ -21,6 +22,26 @@ export async function route(req,env){
   const buyer=String(user), db=env.DB;
   const menu=await menuAction({env,cb,m,user,buyer,db,reply,send});
   if(menu)return menu;
+  if(cb && /^renew:[1-9]\d{0,15}$/.test(cb.data??'')) {
+    const target=Number(cb.data.slice(6));
+    try {
+      const options=await renewalOptions(env,buyer,target,u.update_id);
+      if(options)return send(user,options.message,options.rows);
+    } catch { /* ownership or upstream failure */ }
+    return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'无法核验订阅归属，请重新打开「我的订阅」。',show_alert:true});
+  }
+  if(cb && /^renew-buy:[a-f0-9]{32}$/.test(cb.data??'')) {
+    try {
+      const result=await confirmRenewal(env,buyer,cb.data.slice(10));
+      if(result) {
+        const {order,target}=result;
+        return reply({method:'editMessageText',chat_id:user,message_id:m.message_id,
+          text:`测试续费订单已创建：${order.id}\n订阅 #${target} · ${order.days} 天 · ¥${(order.cents/100).toFixed(2)}\n未付款，未修改订阅。`,
+          reply_markup:{inline_keyboard:[[{text:'返回我的订阅',callback_data:'subscription'}]]}});
+      }
+    } catch { /* Stale quotes and upstream errors require a new selection. */ }
+    return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'续费确认已失效、套餐售罄或暂时无法核验，请重新选择。',show_alert:true});
+  }
   if((!cb && m.text==='/shop') || cb?.data==='shop'){
     const {results}=await db.prepare('SELECT * FROM plans WHERE stock<>0 ORDER BY id LIMIT 12').all();
     const rows=[];
