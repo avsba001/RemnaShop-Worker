@@ -1,4 +1,5 @@
 import {bindingView} from './bindings.mjs';
+import {profilePrompt,savePurchaseProfile,purchaseSubscription} from './purchase.mjs';
 import {cleanup,cleanupReply,cleanupPrompt,autoCleanupEnabled} from './cleanup.mjs';
 import {remindersEnabled} from './reminders.mjs';
 import {broadcastView,draftBroadcast,isBroadcastReply,riskAudit} from './broadcast.mjs';
@@ -27,10 +28,13 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
    return view('欢迎使用自助服务！',[[btn('🛒 购买新订阅','shop')],[btn('我的订阅','subscription')],[btn('📄 我的订单','orders')]]);
  }
  if(data==='subscription')return bindingView(env,db,buyer,view);
+ if(/^new-sub:[a-f0-9]{32}$/.test(data??''))return purchaseSubscription(env,buyer,data.slice(8),view);
  if(data==='orders'){
-   const {results}=await db.prepare('SELECT id,plan,cents,status FROM orders WHERE buyer=? ORDER BY rowid DESC LIMIT 10').bind(buyer).all();
+   const {results}=await db.prepare(`SELECT id,plan,o.cents,status,
+     CASE WHEN EXISTS(SELECT 1 FROM zpay_purchases WHERE quote_id=o.id AND panel_user IS NOT NULL) THEN 1 ELSE 0 END AS opened
+     FROM orders o WHERE buyer=? ORDER BY rowid DESC LIMIT 10`).bind(buyer).all();
    const label={pending:'待付款或待交付',processing:'交付中',review:'待核对',delivered:'已交付'};
-   return view('我的订单（最近十笔）\n'+(results.map(r=>`${r.plan} · ¥${(r.cents/100).toFixed(2)} · ${label[r.status]}\n${r.id}`).join('\n')||'暂无订单。'),[home]);
+   return view('我的订单（最近十笔）\n'+(results.map(r=>`${r.plan} · ¥${(r.cents/100).toFixed(2)} · ${label[r.status]}\n${r.id}`).join('\n')||'暂无订单。'),[...results.filter(r=>r.opened&&r.status==='delivered').map(r=>[btn(`订阅链接 · ${r.id.slice(0,8)}`,`new-sub:${r.id}`)]),home]);
  }
  if(data?.startsWith('adm:')){
    if(!admin)return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'仅管理员可用。',show_alert:true});
@@ -53,9 +57,10 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
    if(/^(?:adm:ul:\d{1,6}|adm:pu(?::tags)?)$/.test(data))return userPanel(env,data,view);
    if(data.startsWith('adm:a:'))return auditView(db,data,view);
    if(data==='adm:hwid'||data==='adm:hwid:top')return hwidView(env,data==='adm:hwid:top',view);
+   if(data==='adm:profile')return reply({method:'sendMessage',chat_id:user,text:profilePrompt,reply_markup:{force_reply:true}});
    if(/^adm:list:\d{1,6}$/.test(data)){
      const page=Number(data.split(':')[2]);const {results}=await db.prepare('SELECT * FROM plans ORDER BY id LIMIT 11 OFFSET ?').bind(page*10).all();
-     const rows=[[btn('➕ 新增套餐','adm:new'),btn('设置剩余数量','adm:stock')]],nav=[];
+     const rows=[[btn('➕ 新增套餐','adm:new'),btn('设置剩余数量','adm:stock')],[btn('开通参数','adm:profile')]],nav=[];
      if(page)nav.push(btn('上一页',`adm:list:${page-1}`));if(results.length>10)nav.push(btn('下一页',`adm:list:${page+1}`));if(nav.length)rows.push(nav);
      return view('📦 套餐管理\n'+(results.slice(0,10).map(p=>`${p.id} · ¥${(p.cents/100).toFixed(2)} · ${p.days} 天 · 库存 ${p.stock===-1?'不限量':p.stock}`).join('\n')||'暂无套餐。'),[...rows,home]);
    }
@@ -63,6 +68,8 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  }
  if(!cb&&m.reply_to_message?.from?.is_bot&&m.reply_to_message.text===lookupPrompt)
    return admin ? (/^tg:[1-9]\d{0,15}$/.test(m.text??'') ? bindingView(env,db,m.text.slice(3),view,fetch,true) : userPanel(env,{term:m.text??''},view)) : send(user,'仅管理员可用。');
+ if(!cb&&m.reply_to_message?.from?.is_bot&&m.reply_to_message.text===profilePrompt)
+   return admin?savePurchaseProfile(db,m.text??'',view):send(user,'仅管理员可用。');
  const riskKind=!cb&&riskReply(m);
  if(riskKind)return admin?riskInput(db,buyer,m,riskKind,view):send(user,'仅管理员可用。');
  const bulkKind=!cb&&bulkReply(m);

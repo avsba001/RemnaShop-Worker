@@ -1,6 +1,7 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {renewalOptions,confirmRenewal} from './renewal.mjs';
 import {checkout} from './ledger.mjs';
+import {purchaseConfig,purchaseOptions,confirmPurchase} from './purchase.mjs';
 import {paymentRoute} from './payment.mjs';
 import {menuAction} from './menus.mjs';
 
@@ -47,6 +48,12 @@ export async function route(req,env){
     return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'续费确认已失效、套餐售罄或暂时无法核验，请重新选择。',show_alert:true});
   }
   if((!cb && m.text==='/shop') || cb?.data==='shop'){
+    const config=purchaseConfig(env);
+    if(config){
+      const rows=await purchaseOptions(env,buyer,u.update_id,config);
+      return send(user,rows.length?'请选择新购套餐（支付宝）。':'暂无可购买的套餐。',
+        [...rows,[{text:'返回主菜单',callback_data:'home'}]]);
+    }
     const {results}=await db.prepare('SELECT * FROM plans WHERE stock<>0 ORDER BY id LIMIT 12').all();
     const rows=[];
     for(const p of results){
@@ -56,8 +63,23 @@ export async function route(req,env){
     }
     return send(user,rows.length?'测试商店：请选择要确认的套餐（不会真实收款）。':'暂无可购买的套餐。',cb?[...rows,[{text:'返回主菜单',callback_data:'home'}]]:rows);
   }
+  if(cb && /^new-buy:[a-f0-9]{32}$/.test(cb.data??'')){
+    try{
+      const result=await confirmPurchase(env,buyer,cb.data.slice(8));
+      if(result){
+        const {order,paid,link}=result;
+        const status={pending:paid?'已到账，等待开通。':'待付款。',processing:'开通中。',review:'已到账，等待管理员核对。',delivered:'订阅已开通。'};
+        const rows=[[{text:'我的订单',callback_data:'orders'}]];
+        if(link)rows.unshift([{text:'支付宝付款',url:link}]);
+        return reply({method:'editMessageText',chat_id:user,message_id:m.message_id,
+          text:`新购订单：${order.id}\n${order.days} 天 · ¥${(order.cents/100).toFixed(2)}\n${status[order.status]}`,
+          reply_markup:{inline_keyboard:rows}});
+      }
+    }catch{ /* Expired or changed quote. */ }
+    return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'新购确认已失效或套餐售罄，请重新打开商店。',show_alert:true});
+  }
   if(cb && /^buy:[a-f0-9]{32}$/.test(cb.data??'')){
-    const id=cb.data.slice(4),q=await db.prepare('SELECT * FROM confirmations WHERE id=? AND buyer=?').bind(id,buyer).first();
+    const id=cb.data.slice(4),q=await db.prepare('SELECT * FROM confirmations WHERE id=? AND buyer=? AND NOT EXISTS(SELECT 1 FROM zpay_purchases WHERE quote_id=confirmations.id)').bind(id,buyer).first();
     const notice=message=>reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:message,show_alert:true});
     if(!q)return notice('此按钮不属于当前账号，或已失效。');
     try{await checkout(db,id,buyer,q.plan,q)}catch(e){

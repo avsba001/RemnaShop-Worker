@@ -13,3 +13,7 @@
 续费收款和面板交付默认关闭。隔离联调环境需要配置 `ZPAY_RENEWALS_ENABLED=1`、`ZPAY_PID`、Worker Secret `ZPAY_KEY` 和 `PAYMENT_PUBLIC_URL`（Worker 对外 HTTPS 源地址，可选 `ZPAY_CID` 指定通道）。`PANEL_URL` 和 `PANEL_TOKEN` 应指向隔离面板环境。
 
 从「我的订阅」重新选择套餐后才会生成可付款续费订单。旧测试订单保留原样。回调 `/payments/zpay/notify` 验签并保存到账流水，Cron 每五分钟处理到账队列。浏览器返回页仅提示回 Telegram 查询状态。交付结果不明时，管理员可在「订单审计 → 待核对」查看到账流水并与面板记录核对。
+
+## ZPAY 新购联调
+
+新购由 `ZPAY_PURCHASES_ENABLED=1` 单独启用，默认关闭。复用 ZPAY 商户配置及付款回调。管理员在「套餐管理 → 开通参数」配置流量、重置周期与内部组 UUID。未配置的套餐不会出现在新购付款入口。买家可从「我的订单」打开已交付订单的订阅链接。面板建号结果不明时保留到账流水并转为待核对，不自动重发。

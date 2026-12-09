@@ -17,15 +17,17 @@ export function zpayRenewalConfig(env){
   } catch {return null}
 }
 
-export function zpayRenewalLink(env,config,order){
+export function zpayRenewalLink(env,config,order,title='订阅续费'){
   const fields={pid:config.merchant,type:'alipay',out_trade_no:order.id,
     notify_url:`${config.origin}/payments/zpay/notify`,return_url:`${config.origin}/payments/zpay/return`,
-    name:'订阅续费',money:(order.cents/100).toFixed(2)};
+    name:title,money:(order.cents/100).toFixed(2)};
   if(config.cid)fields.cid=config.cid;
   return `https://zpayz.cn/submit.php?${new URLSearchParams({...fields,sign:signature(fields,env.ZPAY_KEY),sign_type:'MD5'})}`;
 }
 
 function plain(body,status=200){return new Response(body,{status,headers:{'cache-control':'no-store','referrer-policy':'no-referrer'}})}
+
+const zpayOrders=`(SELECT quote_id,merchant FROM zpay_renewals UNION ALL SELECT quote_id,merchant FROM zpay_purchases)`;
 
 export async function paymentRoute(req,env){
   const url=new URL(req.url);
@@ -47,22 +49,24 @@ export async function paymentRoute(req,env){
     // First writer wins on both order and trade; replay succeeds only for an identical receipt.
     const [,previous]=await env.DB.batch([
       env.DB.prepare(`INSERT INTO receipts(order_id,trade,cents) SELECT o.id,?,o.cents FROM orders o
-        JOIN zpay_renewals z ON z.quote_id=o.id
+        JOIN ${zpayOrders} z ON z.quote_id=o.id
         WHERE o.id=? AND o.cents=? AND z.merchant=? ON CONFLICT DO NOTHING`).bind(p.trade_no,p.out_trade_no,cents,p.pid),
-      env.DB.prepare(`SELECT r.trade,r.cents FROM receipts r JOIN zpay_renewals z ON z.quote_id=r.order_id
+      env.DB.prepare(`SELECT r.trade,r.cents FROM receipts r JOIN ${zpayOrders} z ON z.quote_id=r.order_id
         WHERE r.order_id=? AND z.merchant=?`).bind(p.out_trade_no,p.pid)
     ]);
     const row=previous.results[0];return row?.trade===p.trade_no && row.cents===cents?plain('success'):plain('fail',400);
   } catch {return plain('temporarily unavailable',503)}
 }
 
-export async function processReceipts(db,send){
+export async function processReceipts(db,send,kind='renewal'){
+  if (!['renewal','purchase'].includes(kind))throw Error('invalid order kind');
+  const table=kind==='purchase'?'zpay_purchases':'zpay_renewals';
   if(typeof send!=='function')throw Error('no panel adapter');
   // Lost response or terminated Worker: never automatically reclaim a panel write.
   await db.prepare(`UPDATE orders SET status='review' WHERE status='processing' AND claimed_at<=unixepoch()-900
-    AND id IN (SELECT quote_id FROM zpay_renewals)`).run();
+    AND id IN (SELECT quote_id FROM ${table})`).run();
   const {results}=await db.prepare(`SELECT r.* FROM receipts r JOIN orders o ON o.id=r.order_id
-    JOIN zpay_renewals z ON z.quote_id=o.id
+    JOIN ${table} z ON z.quote_id=o.id
     WHERE o.status='pending' ORDER BY r.received_at,r.order_id LIMIT 10`).all();
   for(const r of results)await fulfillVerified(db,r.order_id,r.trade,r.cents,send);
 }

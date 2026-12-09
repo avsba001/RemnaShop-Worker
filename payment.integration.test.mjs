@@ -8,9 +8,10 @@ import {init} from './init.mjs';
 import {checkout} from './ledger.mjs';
 import {processReceipts} from './payment.mjs';
 import {renewalOptions,confirmRenewal,deliverRenewal} from './renewal.mjs';
+import {purchaseOptions,purchaseConfig,confirmPurchase,deliverPurchase,purchaseSubscription} from './purchase.mjs';
 
 const sqlite=process.env.LEDGER_SQLITE_ONLY==='1';
-const migrations=Array.from({length:17},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
+const migrations=Array.from({length:18},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
 const sign=fields=>createHash('md5').update(Object.keys(fields).sort().map(key=>`${key}=${fields[key]}`).join('&')+'local-test').digest('hex');
 
 test(`${sqlite?'SQLite adapter':'local workerd'}: ZPAY renewal checkout, callback and single delivery`,async()=>{
@@ -122,5 +123,40 @@ test(`${sqlite?'SQLite adapter':'local workerd'}: ZPAY renewal checkout, callbac
     assert.equal(await phase(fifth.id),'review');
     assert.equal(writes,3);
     assert.equal(await countReceipts(),5);
+    const purchaseEnv={...env,ZPAY_PURCHASES_ENABLED:'1'};
+    const squad='92345678-1234-1234-1234-123456789abc';
+    await DB.prepare("INSERT INTO purchase_profiles VALUES ('p',?, 'MONTH',?)").bind(123,JSON.stringify([squad])).run();
+    const purchaseId=(await purchaseOptions(purchaseEnv,'7',40,purchaseConfig(purchaseEnv)))[0][0].callback_data.slice(8);
+    assert.equal(await confirmPurchase(purchaseEnv,'8',purchaseId),null);
+    const purchases=await Promise.all([confirmPurchase(purchaseEnv,'7',purchaseId),confirmPurchase(purchaseEnv,'7',purchaseId)]);
+    assert.ok(purchases[0].link);
+    assert.equal(purchases[0].link,purchases[1].link);
+    await DB.prepare("UPDATE purchase_profiles SET traffic=999 WHERE plan='p'").run();
+    assert.equal((await notify(purchaseId,'tr1')).status,400);
+    assert.equal(await (await notify(purchaseId,'tr6')).text(),'success');
+    assert.equal(await (await notify(purchaseId,'tr6')).text(),'success');
+    await process();
+    assert.equal(await phase(purchaseId),'pending');
+    let creations=0;
+    const create=async(url,options)=>{
+      assert.equal(url.href,'https://panel.invalid/api/users');
+      assert.equal(options.method,'POST');
+      const body=JSON.parse(options.body);
+      assert.equal(body.username,`rs_${purchaseId}`);
+      assert.equal(body.telegramId,7);
+      assert.equal(body.trafficLimitBytes,123);
+      assert.equal(body.trafficLimitStrategy,'MONTH');
+      assert.deepEqual(body.activeInternalSquads,[squad]);
+      creations++;
+      return Response.json({response:{...body,id:43}},{status:201});
+    };
+    const purchaseJob=()=>processReceipts(DB,order=>deliverPurchase(purchaseEnv,order,create),'purchase');
+    await Promise.all([purchaseJob(),purchaseJob()]);
+    assert.equal(creations,1);
+    assert.equal(await phase(purchaseId),'delivered');
+    const view=(text,rows)=>({text,rows});
+    const lookup=async()=>Response.json({response:{id:43,telegramId:7,username:`rs_${purchaseId}`,subscriptionUrl:'https://sub.invalid/key'}});
+    assert.equal((await purchaseSubscription(purchaseEnv,'7',purchaseId,view,lookup)).rows[0][0].url,'https://sub.invalid/key');
+    assert.match((await purchaseSubscription(purchaseEnv,'8',purchaseId,view,()=>assert.fail('unauthorized upstream read'))).text,/不属于/);
   }finally{await mf.dispose()}
 });

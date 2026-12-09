@@ -15,13 +15,15 @@ import n from './0014.sql';
 import o from './0015.sql';
 import p from './0016.sql';
 import q from './0017.sql';
+import r from './0018.sql';
+import {deliverPurchase,purchaseConfig} from './purchase.mjs';
 import {processReceipts} from './payment.mjs';
 import {deliverRenewal} from './renewal.mjs';
 import {runAutoCleanup,autoCleanupEnabled} from './cleanup.mjs';
 import {runReminders,remindersEnabled} from './reminders.mjs';
 import {init} from './init.mjs';
 import {route} from './telegram.mjs';
-const migrations=[a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q];
+const migrations=[a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r];
 let ready;
 function initialize(db){
   return ready ??= init(db,migrations).catch(error=>{ready=undefined;throw error});
@@ -29,16 +31,18 @@ function initialize(db){
 export default {
 async scheduled(_event,env){
   const fulfillRenewals=env.ZPAY_RENEWALS_ENABLED==='1';
-  if(!remindersEnabled(env)&&!autoCleanupEnabled(env)&&!fulfillRenewals)return;
+  const fulfillPurchases=Boolean(purchaseConfig(env));
+  if(!remindersEnabled(env)&&!autoCleanupEnabled(env)&&!fulfillRenewals&&!fulfillPurchases)return;
   await initialize(env.DB);
   const jobs=await Promise.allSettled([runReminders(env),runAutoCleanup(env),
-    ...(fulfillRenewals?[processReceipts(env.DB,order=>deliverRenewal(env,order))]:[])]);
+    ...(fulfillRenewals?[processReceipts(env.DB,order=>deliverRenewal(env,order))]:[]),
+    ...(fulfillPurchases?[processReceipts(env.DB,order=>deliverPurchase(env,order),'purchase')]:[])]);
   if(jobs.some(job=>job.status==='rejected'))throw Error('Scheduled subscription operation failed');
 },
 async fetch(request,env){
   const path=new URL(request.url).pathname;
   if(!['/health','/telegram/webhook','/payments/zpay/return','/payments/zpay/notify'].includes(path))return new Response('not found',{status:404});
   try{await initialize(env.DB);}catch{return new Response('database unavailable',{status:503})}
-  if(path==='/health')return Response.json({service:'remnashop-worker',schema:17,mode:'test-shop',panelProbe:2});
+  if(path==='/health')return Response.json({service:'remnashop-worker',schema:18,mode:'test-shop',panelProbe:2});
   return route(request,env);
 }};
