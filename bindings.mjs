@@ -1,3 +1,5 @@
+import {manualEnabled} from './manual-alipay.mjs';
+
 const back = [[{text:'返回主菜单',callback_data:'home'}]];
 const validId = id => Number.isSafeInteger(id) && id > 0;
 
@@ -37,6 +39,6 @@ export async function bindingView(env, db, buyer, view, request = fetch, lookupO
       WHERE subscription_bindings.telegram_id=excluded.telegram_id RETURNING panel_user`)
       .bind(origin,user.id,telegram).first();
     if (!row) return view('这条订阅的绑定记录有冲突，请联系管理员核对。',back);
-    return view(`我的订阅\n面板用户 ID：${user.id}\n状态：${statuses[user.status]}\n到期时间：${new Date(expiry).toISOString()}`,[[{text:'选择续费套餐',callback_data:`renew:${user.id}`}],...back]);
+    return view(`我的订阅\n面板用户 ID：${user.id}\n状态：${statuses[user.status]}\n到期时间：${new Date(expiry).toISOString()}`,[[{text:'选择续费套餐',callback_data:`renew:${user.id}`}],...(manualEnabled(env)?[[{text:'人工支付宝续费',callback_data:`renew-manual:${user.id}`}]]:[]),...back]);
   } catch { return view('订阅查询暂不可用，请稍后再试。',back); }
 }

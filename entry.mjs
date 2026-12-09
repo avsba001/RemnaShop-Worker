@@ -16,6 +16,8 @@ import o from './0015.sql';
 import p from './0016.sql';
 import q from './0017.sql';
 import r from './0018.sql';
+import s from './0019.sql';
+import {manualEnabled} from './manual-alipay.mjs';
 import {deliverPurchase,purchaseConfig} from './purchase.mjs';
 import {processReceipts} from './payment.mjs';
 import {deliverRenewal} from './renewal.mjs';
@@ -23,7 +25,7 @@ import {runAutoCleanup,autoCleanupEnabled} from './cleanup.mjs';
 import {runReminders,remindersEnabled} from './reminders.mjs';
 import {init} from './init.mjs';
 import {route} from './telegram.mjs';
-const migrations=[a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r];
+const migrations=[a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s];
 let ready;
 function initialize(db){
   return ready ??= init(db,migrations).catch(error=>{ready=undefined;throw error});
@@ -32,17 +34,20 @@ export default {
 async scheduled(_event,env){
   const fulfillRenewals=env.ZPAY_RENEWALS_ENABLED==='1';
   const fulfillPurchases=Boolean(purchaseConfig(env));
-  if(!remindersEnabled(env)&&!autoCleanupEnabled(env)&&!fulfillRenewals&&!fulfillPurchases)return;
+  const manual=manualEnabled(env);
+  if(!remindersEnabled(env)&&!autoCleanupEnabled(env)&&!fulfillRenewals&&!fulfillPurchases&&!manual)return;
   await initialize(env.DB);
   const jobs=await Promise.allSettled([runReminders(env),runAutoCleanup(env),
     ...(fulfillRenewals?[processReceipts(env.DB,order=>deliverRenewal(env,order))]:[]),
-    ...(fulfillPurchases?[processReceipts(env.DB,order=>deliverPurchase(env,order),'purchase')]:[])]);
+    ...(fulfillPurchases?[processReceipts(env.DB,order=>deliverPurchase(env,order),'purchase')]:[]),
+    ...(manual?[processReceipts(env.DB,order=>deliverRenewal(env,order),'renewal',true),
+      processReceipts(env.DB,order=>deliverPurchase(env,order),'purchase',true)]:[])]);
   if(jobs.some(job=>job.status==='rejected'))throw Error('Scheduled subscription operation failed');
 },
 async fetch(request,env){
   const path=new URL(request.url).pathname;
   if(!['/health','/telegram/webhook','/payments/zpay/return','/payments/zpay/notify'].includes(path))return new Response('not found',{status:404});
   try{await initialize(env.DB);}catch{return new Response('database unavailable',{status:503})}
-  if(path==='/health')return Response.json({service:'remnashop-worker',schema:18,mode:'test-shop',panelProbe:2});
+  if(path==='/health')return Response.json({service:'remnashop-worker',schema:19,mode:'test-shop',panelProbe:2});
   return route(request,env);
 }};

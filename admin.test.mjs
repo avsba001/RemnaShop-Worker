@@ -6,7 +6,7 @@ import {init} from './init.mjs';
 import {route} from './telegram.mjs';
 test('schema upgrade, private admin menu, plan edits, checkout and replay',async()=>{
  const h=localHarness(),DB=h.getD1Database(),env={DB,ADMIN_ID:'10',TG_TEST_MODE:'1',TG_WEBHOOK_SECRET:'test'};
- const ddl=Array.from({length:18},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
+ const ddl=Array.from({length:19},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
  let n=1;const post=async u=>(await route(new Request('https://local/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'test'},body:JSON.stringify({update_id:++n,...u})}),env)).json();
  const msg=(id,text,extra={})=>({from:{id},chat:{id,type:'private'},message_id:++n,text,...extra});
  const click=(id,data)=>post({callback_query:{id:String(++n),from:{id},data,message:msg(id,'')}});

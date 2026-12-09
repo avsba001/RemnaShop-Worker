@@ -35,7 +35,7 @@ export function paymentSettings(env,view) {
     `ZPAY 回调配置：${configured?'已配置':'未配置'}`,
     `ZPAY 续费收款与交付：${zpayRenewalConfig(env)?'已开启':'未开启'}`,
     `ZPAY 新购收款与交付：${purchaseConfig(env)?'已开启':'未开启'}`,
-    '人工支付宝审核、USDT 收款：尚未接入。',
+    'USDT 收款：尚未接入。',
     '请在 Cloudflare 的变量和机密中管理支付凭据。',
-  ].join('\n'), [[button('查看订单审计','adm:a:all:0')],home]);
+  ].join('\n'), [[button('查看订单审计','adm:a:all:0')],[button('人工支付宝审核','adm:manual')],home]);
 }

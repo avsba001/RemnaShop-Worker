@@ -30,11 +30,12 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  if(data==='subscription')return bindingView(env,db,buyer,view);
  if(/^new-sub:[a-f0-9]{32}$/.test(data??''))return purchaseSubscription(env,buyer,data.slice(8),view);
  if(data==='orders'){
-   const {results}=await db.prepare(`SELECT id,plan,o.cents,status,
+   const {results}=await db.prepare(`SELECT id,plan,o.cents,status,(SELECT state FROM manual_alipay WHERE order_id=o.id) AS proof,
+     EXISTS(SELECT 1 FROM zpay_renewals WHERE quote_id=o.id AND merchant='manual-alipay') OR EXISTS(SELECT 1 FROM zpay_purchases WHERE quote_id=o.id AND merchant='manual-alipay') AS manual,
      CASE WHEN EXISTS(SELECT 1 FROM zpay_purchases WHERE quote_id=o.id AND panel_user IS NOT NULL) THEN 1 ELSE 0 END AS opened
      FROM orders o WHERE buyer=? ORDER BY rowid DESC LIMIT 10`).bind(buyer).all();
    const label={pending:'待付款或待交付',processing:'交付中',review:'待核对',delivered:'已交付'};
-   return view('我的订单（最近十笔）\n'+(results.map(r=>`${r.plan} · ¥${(r.cents/100).toFixed(2)} · ${label[r.status]}\n${r.id}`).join('\n')||'暂无订单。'),[...results.filter(r=>r.opened&&r.status==='delivered').map(r=>[btn(`订阅链接 · ${r.id.slice(0,8)}`,`new-sub:${r.id}`)]),home]);
+   return view('我的订单（最近十笔）\n'+(results.map(r=>`${r.plan} · ¥${(r.cents/100).toFixed(2)} · ${r.status==="pending"&&r.proof==="submitted"?"凭证待审核":r.status==="pending"&&r.proof==="rejected"?"凭证未通过":label[r.status]}\n${r.id}`).join('\n')||'暂无订单。'),[...results.filter(r=>r.opened&&r.status==='delivered').map(r=>[btn(`订阅链接 · ${r.id.slice(0,8)}`,`new-sub:${r.id}`)]),...results.filter(r=>r.manual&&r.status==="pending"&&(!r.proof||r.proof==="rejected")).map(r=>[btn(`付款凭证 · ${r.id.slice(0,8)}`,`manual:${r.id}`)]),home]);
  }
  if(data?.startsWith('adm:')){
    if(!admin)return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'仅管理员可用。',show_alert:true});

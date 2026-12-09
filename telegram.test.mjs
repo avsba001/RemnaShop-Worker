@@ -7,7 +7,7 @@ import {localHarness} from './sqlite-harness.mjs';
 test('private Telegram checkout: auth, replay, ownership, stale quote, stock',async()=>{
  const h=localHarness(),DB=h.getD1Database();
  try{
-  for(const f of Array.from({length:18},(_,i)=>String(i+1).padStart(4,'0')))for(const s of readFileSync(new URL(`./${f}.sql`,import.meta.url),'utf8').match(/CREATE (?:TABLE[\s\S]*?\) STRICT;|TRIGGER[\s\S]*?\nEND;)/g))DB.prepare(s).run();
+  for(const f of Array.from({length:19},(_,i)=>String(i+1).padStart(4,'0')))for(const s of readFileSync(new URL(`./${f}.sql`,import.meta.url),'utf8').match(/CREATE (?:TABLE[\s\S]*?\) STRICT;|TRIGGER[\s\S]*?\nEND;)/g))DB.prepare(s).run();
   const env={DB,TG_WEBHOOK_SECRET:'test_only',TG_TEST_MODE:'1'};
   const post=(u,key='test_only')=>route(new Request('https://local/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':key},body:JSON.stringify(u)}),env);
   const msg=(user,type='private')=>({message_id:11,from:{id:user},chat:{id:user,type},text:'/shop'});

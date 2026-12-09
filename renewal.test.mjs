@@ -26,7 +26,7 @@ test('Telegram renewal validates ownership, locks the quote and reserves stock o
   };
   const button=result=>result.reply_markup.inline_keyboard[0][0].callback_data;
   try{
-    const migrations=Array.from({length:18},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
+    const migrations=Array.from({length:19},(_,i)=>readFileSync(new URL(`${String(i+1).padStart(4,'0')}.sql`,import.meta.url),'utf8'));
     await init(DB,migrations.slice(0,15));
     DB.prepare("INSERT INTO plans VALUES ('Monthly',2,1200,30)").run();
     await init(DB,migrations);

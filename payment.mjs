@@ -34,7 +34,7 @@ export async function paymentRoute(req,env){
   if(req.method!=='GET')return plain('method not allowed',405);
   if(url.pathname==='/payments/zpay/return')return plain('Return to Telegram to check your order.');
   if(url.pathname!=='/payments/zpay/notify')return plain('not found',404);
-  if(!env.ZPAY_PID || !env.ZPAY_KEY)return plain('payment unavailable',503);
+  if(!/^\d+$/.test(env.ZPAY_PID??'') || !env.ZPAY_KEY)return plain('payment unavailable',503);
   const q=url.searchParams;
   if(url.search.length>8193 || q.size>32 || new Set(q.keys()).size!==q.size)return plain('fail',400);
   const p=Object.fromEntries(q);
@@ -58,16 +58,17 @@ export async function paymentRoute(req,env){
   } catch {return plain('temporarily unavailable',503)}
 }
 
-export async function processReceipts(db,send,kind='renewal'){
+export async function processReceipts(db,send,kind='renewal',manual=false){
   if (!['renewal','purchase'].includes(kind))throw Error('invalid order kind');
   const table=kind==='purchase'?'zpay_purchases':'zpay_renewals';
+  const channel=manual?"merchant='manual-alipay'":"merchant<>'manual-alipay'";
   if(typeof send!=='function')throw Error('no panel adapter');
   // Lost response or terminated Worker: never automatically reclaim a panel write.
   await db.prepare(`UPDATE orders SET status='review' WHERE status='processing' AND claimed_at<=unixepoch()-900
-    AND id IN (SELECT quote_id FROM ${table})`).run();
+    AND id IN (SELECT quote_id FROM ${table} WHERE ${channel})`).run();
   const {results}=await db.prepare(`SELECT r.* FROM receipts r JOIN orders o ON o.id=r.order_id
     JOIN ${table} z ON z.quote_id=o.id
-    WHERE o.status='pending' ORDER BY r.received_at,r.order_id LIMIT 10`).all();
+    WHERE o.status='pending' AND ${channel} ORDER BY r.received_at,r.order_id LIMIT 10`).all();
   for(const r of results)await fulfillVerified(db,r.order_id,r.trade,r.cents,send);
 }
 

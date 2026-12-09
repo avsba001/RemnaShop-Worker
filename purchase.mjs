@@ -1,5 +1,6 @@
 import {createHmac} from 'node:crypto';
 import {checkout} from './ledger.mjs';
+import {manualEnabled,manualMerchant} from './manual-alipay.mjs';
 import {zpayRenewalConfig,zpayRenewalLink} from './payment.mjs';
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -9,9 +10,9 @@ export function purchaseProfile(traffic,strategy,squads){
   return {traffic,strategy,squads:JSON.stringify([...new Set(squads.map(x=>x.toLowerCase()))].sort())};
 }
 
-export function purchaseConfig(env){
-  if(env.ZPAY_PURCHASES_ENABLED!=='1'||!env.PANEL_TOKEN)return null;
-  const config=zpayRenewalConfig({...env,ZPAY_RENEWALS_ENABLED:'1'});
+export function purchaseConfig(env,manual=false){
+  if(!env.PANEL_TOKEN||!(manual?manualEnabled(env):env.ZPAY_PURCHASES_ENABLED==='1'))return null;
+  const config=manual?{merchant:manualMerchant}:zpayRenewalConfig({...env,ZPAY_RENEWALS_ENABLED:'1'});
   try{
     const panel=new URL(env.PANEL_URL);
     return config&&panel.protocol==='https:'&&panel.href===panel.origin+'/'?{...config,panel:panel.origin}:null;
@@ -38,14 +39,13 @@ export async function purchaseOptions(env,buyer,update,config){
 }
 
 export async function confirmPurchase(env,buyer,id){
-  const config=purchaseConfig(env);
-  if(!config)return null;
   const q=await env.DB.prepare(`SELECT c.*,z.merchant,z.origin FROM confirmations c JOIN zpay_purchases z ON z.quote_id=c.id
     WHERE c.id=? AND c.buyer=?`).bind(id,buyer).first();
-  if(!q||q.merchant!==config.merchant||q.origin!==config.panel)return null;
+  const manual=q?.merchant===manualMerchant,config=purchaseConfig(env,manual);
+  if(!q||!config||q.merchant!==config.merchant||q.origin!==config.panel)return null;
   const order=await checkout(env.DB,id,buyer,q.plan,q);
   const receipt=await env.DB.prepare('SELECT 1 AS paid FROM receipts WHERE order_id=?').bind(id).first();
-  return {order,paid:Boolean(receipt),link:!receipt&&order.status==='pending'?zpayRenewalLink(env,config,order,'订阅新购'):null};
+  return {order,paid:Boolean(receipt),manual,link:!manual&&!receipt&&order.status==='pending'?zpayRenewalLink(env,config,order,'订阅新购'):null};
 }
 
 export const profilePrompt='回复：套餐名称 | 流量（GB，0 为不限） | 重置周期（NO_RESET/DAY/WEEK/MONTH/MONTH_ROLLING） | 内部组 UUID（逗号分隔）';
@@ -83,9 +83,9 @@ export async function purchaseSubscription(env,buyer,id,view,request=fetch){
 }
 
 export async function deliverPurchase(env,order,request=fetch){
-  const config=purchaseConfig(env);
   const q=await env.DB.prepare(`SELECT c.buyer,c.plan,c.cents,c.days,z.* FROM confirmations c JOIN zpay_purchases z ON z.quote_id=c.id
     WHERE c.id=?`).bind(order.id).first();
+  const config=purchaseConfig(env,q?.merchant===manualMerchant);
   const buyer=Number(order.buyer);
   if(!config||!q||q.origin!==config.panel||q.buyer!==order.buyer||!Number.isSafeInteger(buyer)||buyer<=0||
     q.days!==order.days||q.cents!==order.cents||q.plan!==order.plan||q.panel_user!==null)throw Error('purchase requires review');

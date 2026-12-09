@@ -1,6 +1,7 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {renewalOptions,confirmRenewal} from './renewal.mjs';
 import {checkout} from './ledger.mjs';
+import {manualAlipay} from './manual-alipay.mjs';
 import {purchaseConfig,purchaseOptions,confirmPurchase} from './purchase.mjs';
 import {paymentRoute} from './payment.mjs';
 import {menuAction} from './menus.mjs';
@@ -21,12 +22,16 @@ export async function route(req,env){
   const cb=u.callback_query,m=cb?.message??u.message, user=cb?.from?.id??m?.from?.id;
   if(!validId(user)||m?.chat?.type!=='private'||m.chat.id!==user)return text('ok',200);
   const buyer=String(user), db=env.DB;
+  const view=(message,rows)=>reply({method:'editMessageText',chat_id:user,message_id:m.message_id,text:message,reply_markup:{inline_keyboard:rows}});
+  const manualView=await manualAlipay({env,db,cb,m,user,buyer,reply,view,send});
+  if(manualView)return manualView;
   const menu=await menuAction({env,cb,m,user,buyer,db,reply,send});
   if(menu)return menu;
-  if(cb && /^renew:[1-9]\d{0,15}$/.test(cb.data??'')) {
-    const target=Number(cb.data.slice(6));
+  if(cb && /^renew(?:-manual)?:[1-9]\d{0,15}$/.test(cb.data??'')) {
+    const [kind,id]=cb.data.split(':');
+    const target=Number(id);
     try {
-      const options=await renewalOptions(env,buyer,target,u.update_id);
+      const options=await renewalOptions(env,buyer,target,u.update_id,fetch,kind==='renew-manual');
       if(options)return send(user,options.message,options.rows);
     } catch { /* ownership or upstream failure */ }
     return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'无法核验订阅归属，请重新打开「我的订阅」。',show_alert:true});
@@ -35,9 +40,10 @@ export async function route(req,env){
     try {
       const result=await confirmRenewal(env,buyer,cb.data.slice(10));
       if(result) {
-        const {order,target,paid,payable,paymentUrl}=result;
+        const {order,target,paid,payable,paymentUrl,manual}=result;
         const rows=[[{text:'返回我的订阅',callback_data:'subscription'}]];
         if(paymentUrl)rows.unshift([{text:'支付宝付款',url:paymentUrl}]);
+        if(manual&&!paid)rows.unshift([{text:'收款码 / 提交凭证',callback_data:`manual:${order.id}`}]);
         const status={pending:paid?'已到账，等待续费。':'待付款。',processing:'已到账，正在续费。',
           review:'已到账，等待管理员核对。',delivered:'续费已交付。'};
         return reply({method:'editMessageText',chat_id:user,message_id:m.message_id,
@@ -47,10 +53,14 @@ export async function route(req,env){
     } catch { /* Stale quotes and upstream errors require a new selection. */ }
     return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'续费确认已失效、套餐售罄或暂时无法核验，请重新选择。',show_alert:true});
   }
-  if((!cb && m.text==='/shop') || cb?.data==='shop'){
-    const config=purchaseConfig(env);
-    if(config){
-      const rows=await purchaseOptions(env,buyer,u.update_id,config);
+  if((!cb && m.text==='/shop') || ['shop','shop-manual'].includes(cb?.data)){
+    const isManual=cb?.data==='shop-manual';
+    const manualConfig=purchaseConfig(env,true);
+    const config=isManual?manualConfig:purchaseConfig(env);
+    if(isManual&&!config)return send(user,'人工支付宝暂未开放。');
+    if(config||manualConfig){
+      const rows=config?await purchaseOptions(env,buyer,u.update_id,config):[];
+      if(!isManual&&manualConfig)rows.push([{text:'人工支付宝',callback_data:'shop-manual'}]);
       return send(user,rows.length?'请选择新购套餐（支付宝）。':'暂无可购买的套餐。',
         [...rows,[{text:'返回主菜单',callback_data:'home'}]]);
     }
@@ -67,10 +77,11 @@ export async function route(req,env){
     try{
       const result=await confirmPurchase(env,buyer,cb.data.slice(8));
       if(result){
-        const {order,paid,link}=result;
+        const {order,paid,link,manual}=result;
         const status={pending:paid?'已到账，等待开通。':'待付款。',processing:'开通中。',review:'已到账，等待管理员核对。',delivered:'订阅已开通。'};
         const rows=[[{text:'我的订单',callback_data:'orders'}]];
         if(link)rows.unshift([{text:'支付宝付款',url:link}]);
+        if(manual&&!paid)rows.unshift([{text:'收款码 / 提交凭证',callback_data:`manual:${order.id}`}]);
         return reply({method:'editMessageText',chat_id:user,message_id:m.message_id,
           text:`新购订单：${order.id}\n${order.days} 天 · ¥${(order.cents/100).toFixed(2)}\n${status[order.status]}`,
           reply_markup:{inline_keyboard:rows}});
