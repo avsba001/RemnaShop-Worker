@@ -15,10 +15,10 @@ export async function settings(db){
  for(const r of results)values[r.setting]=r.value;
  return values;
 }
-export async function settingsView(db,data,view,ask){
+export async function settingsView(db,data,view,ask,remindersActive=false){
  const key=data.slice('adm:o:'.length);
  const values=await settings(db);
- const note='后台任务尚未启用，修改仅保存参数。';
+ const note=key==='notify' && remindersActive ? '自动到期提醒已启用。' : '后台任务尚未启用，修改仅保存参数。';
  if(key==='anomaly')return view(`异常检测设置\n检测周期：${display('interval',values.interval)} 小时\nIP 阈值：${values.threshold} 个\n${note}`,[[button('设置周期','adm:o:set:interval'),button('设置阈值','adm:o:set:threshold')],home]);
  if(key.startsWith('set:')&&Object.hasOwn(fields,key.slice(4)))return ask(prompt(key.slice(4)));
  if(key==='notify'||key==='cleanup')return view(`${fields[key].title}\n当前：${values[key]} 天\n${note}`,[[button('修改天数',`adm:o:set:${key}`)],home]);

@@ -9,13 +9,25 @@ import h from './0008.sql';
 import i from './0009.sql';
 import j from './0010.sql';
 import k from './0011.sql';
+import l from './0012.sql';
+import {runReminders,remindersEnabled} from './reminders.mjs';
 import {init} from './init.mjs';
 import {route} from './telegram.mjs';
-let ready=false;
-export default {async fetch(request,env){
+const migrations=[a,b,c,d,e,f,g,h,i,j,k,l];
+let ready;
+function initialize(db){
+  return ready ??= init(db,migrations).catch(error=>{ready=undefined;throw error});
+}
+export default {
+async scheduled(_event,env){
+  if(!remindersEnabled(env))return;
+  await initialize(env.DB);
+  await runReminders(env);
+},
+async fetch(request,env){
   const path=new URL(request.url).pathname;
   if(!['/health','/telegram/webhook','/payments/zpay/return','/payments/zpay/notify'].includes(path))return new Response('not found',{status:404});
-  try{if(!ready){await init(env.DB,[a,b,c,d,e,f,g,h,i,j,k]);ready=true;}}catch{return new Response('database unavailable',{status:503})}
-  if(path==='/health')return Response.json({service:'remnashop-worker',schema:11,mode:'test-shop'});
+  try{await initialize(env.DB);}catch{return new Response('database unavailable',{status:503})}
+  if(path==='/health')return Response.json({service:'remnashop-worker',schema:12,mode:'test-shop'});
   return route(request,env);
 }};
