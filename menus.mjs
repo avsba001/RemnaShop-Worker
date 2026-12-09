@@ -1,3 +1,4 @@
+import {geoCheck} from './geocheck.mjs';
 import {auditView} from './audit.mjs';
 import {hwidView} from './hwid.mjs';
 import {userPanel,lookupPrompt} from './panel-users.mjs';
@@ -15,7 +16,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  const view=(title,rows)=>cb?reply({method:'editMessageText',chat_id:user,message_id:m.message_id,text:title,reply_markup:{inline_keyboard:rows}}):send(user,title,rows);
  const back=[[btn('返回套餐管理','adm:list:0')]];
  if((!cb&&m.text==='/start')||data==='home'){
-   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('用户列表','adm:ul:0'),btn('面板用户检索','adm:pu')],[btn('提醒设置','adm:o:notify'),btn('清理设置','adm:o:cleanup')],[btn('异常设置','adm:o:anomaly')],[btn('🧾 订单审计','adm:a:all:0')],[btn('用户分组','adm:s:0'),btn('HWID 统计','adm:hwid')],[btn('数据统计','adm:d:summary'),btn('带宽看板','adm:bandwidth')],[btn('订阅设置','adm:cfg:sub'),btn('面板配置','adm:cfg')],[btn('预览商店','shop')]]);}
+   if(admin){const {n}=await db.prepare("SELECT count(*) n FROM orders WHERE status='review'").first();return view(`👮 管理员控制台\n待核对订单：${n}`,[[btn('📦 套餐管理','adm:list:0')],[btn('用户列表','adm:ul:0'),btn('面板用户检索','adm:pu')],[btn('提醒设置','adm:o:notify'),btn('清理设置','adm:o:cleanup')],[btn('异常设置','adm:o:anomaly')],[btn('🧾 订单审计','adm:a:all:0')],[btn('用户分组','adm:s:0'),btn('HWID 统计','adm:hwid')],[btn('数据统计','adm:d:summary'),btn('带宽看板','adm:bandwidth')],[btn('订阅设置','adm:cfg:sub'),btn('面板配置','adm:cfg')],[btn('Node GeoCheck','adm:geo:0')],[btn('预览商店','shop')]]);}
    return view('欢迎使用自助服务！',[[btn('🛒 购买新订阅','shop')],[btn('📄 我的订单','orders')]]);
  }
  if(data==='orders'){
@@ -25,6 +26,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
  }
  if(data?.startsWith('adm:')){
    if(!admin)return reply({method:'answerCallbackQuery',callback_query_id:cb.id,text:'仅管理员可用。',show_alert:true});
+   if(data.startsWith('adm:geo:'))return geoCheck(env,db,buyer,data,view);
    if(data.startsWith('adm:d:'))return dashboard(env,data.slice(6),view);
    if(data.startsWith('adm:sub:'))return subscriptionEdit(env,db,buyer,data,view);
    if(/^adm:cfg(?::(?:probe|sub))?$/.test(data))return configView(env,data,view);
