@@ -5,13 +5,14 @@ import d from './0004.sql';
 import e from './0005.sql';
 import f from './0006.sql';
 import g from './0007.sql';
+import h from './0008.sql';
 import {init} from './init.mjs';
 import {route} from './telegram.mjs';
 let ready=false;
 export default {async fetch(request,env){
   const path=new URL(request.url).pathname;
   if(!['/health','/telegram/webhook','/payments/zpay/return','/payments/zpay/notify'].includes(path))return new Response('not found',{status:404});
-  try{if(!ready){await init(env.DB,[a,b,c,d,e,f,g]);ready=true;}}catch{return new Response('database unavailable',{status:503})}
-  if(path==='/health')return Response.json({service:'remnashop-worker',schema:7,mode:'test-shop'});
+  try{if(!ready){await init(env.DB,[a,b,c,d,e,f,g,h]);ready=true;}}catch{return new Response('database unavailable',{status:503})}
+  if(path==='/health')return Response.json({service:'remnashop-worker',schema:8,mode:'test-shop'});
   return route(request,env);
 }};
