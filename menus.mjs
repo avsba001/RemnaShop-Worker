@@ -1,5 +1,5 @@
 import {bindingView} from './bindings.mjs';
-import {cleanup,cleanupReply,cleanupPrompt} from './cleanup.mjs';
+import {cleanup,cleanupReply,cleanupPrompt,autoCleanupEnabled} from './cleanup.mjs';
 import {remindersEnabled} from './reminders.mjs';
 import {broadcastView,draftBroadcast,isBroadcastReply,riskAudit} from './broadcast.mjs';
 import {bulkView,bulkReply,prepareBulk} from './bulk.mjs';
@@ -47,7 +47,7 @@ export async function menuAction({env,cb,m,user,buyer,db,reply,send}){
    if(data==='adm:bandwidth')return bandwidth(env,view);
    if(data==='adm:clean:ask')return reply({method:'sendMessage',chat_id:user,text:cleanupPrompt,reply_markup:{force_reply:true}});
    if(data.startsWith('adm:clean:run:'))return cleanup(env,db,buyer,data,view);
-   if(data.startsWith('adm:o:'))return settingsView(db,data,view,text=>reply({method:'sendMessage',chat_id:user,text,reply_markup:{force_reply:true}}),remindersEnabled(env));
+   if(data.startsWith('adm:o:'))return settingsView(db,data,view,text=>reply({method:'sendMessage',chat_id:user,text,reply_markup:{force_reply:true}}),remindersEnabled(env),autoCleanupEnabled(env));
    if(data.startsWith('adm:s:'))return squadView(env,data,view);
    if(data==='adm:pu:ask')return reply({method:'sendMessage',chat_id:user,text:lookupPrompt,reply_markup:{force_reply:true}});
    if(/^(?:adm:ul:\d{1,6}|adm:pu(?::tags)?)$/.test(data))return userPanel(env,data,view);
